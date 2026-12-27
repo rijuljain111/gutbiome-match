@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MICROBIOME_STRAINS } from "@/data/microbiomeDb";
-import { callGeminiJson, hasGeminiKey } from "@/server/gemini";
+import { callGeminiJson } from "@/server/gemini";
 import { fetchPubMedCitations } from "@/server/pubmed";
 import { checkRateLimit } from "@/server/rateLimit";
 import type {
@@ -80,7 +80,10 @@ export async function POST(req: NextRequest) {
   let aiMealPlan: DietMatchResponse["aiMealPlan"] = null;
   let aiNote: string | undefined;
 
-  if (hasGeminiKey()) {
+  const userApiKey = (req.headers.get("x-gemini-api-key") || "").trim();
+  const userModel = req.headers.get("x-gemini-model") || undefined;
+
+  if (userApiKey) {
     try {
       const strainContext = ranked.map((r) => ({
         strain: r.strain.name,
@@ -91,6 +94,8 @@ export async function POST(req: NextRequest) {
       aiMealPlan = await callGeminiJson<
         NonNullable<DietMatchResponse["aiMealPlan"]>
       >({
+        apiKey: userApiKey,
+        model: userModel,
         systemInstruction: `You are a microbiome nutrition educator.
 Design an everyday, affordable, culturally authentic 1-day sample gut-health meal blueprint grounded strictly in the matched regional prebiotic & probiotic foods provided.
 Keep it practical (no exotic expensive supplements), and avoid medical diagnoses.
@@ -116,7 +121,7 @@ Matched Microbiome Data: ${JSON.stringify(strainContext)}`,
     }
   } else {
     aiNote =
-      "Microbiome strain matches & live PubMed citations loaded! Add GEMINI_API_KEY in .env.local to also generate custom regional meal plans.";
+      "Microbiome strain matches & live PubMed citations loaded! Click 'Add Gemini Key' (bottom-right) to add your own free key for custom regional meal plans.";
   }
 
   const responsePayload: DietMatchResponse = {
